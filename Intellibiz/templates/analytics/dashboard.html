@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Main Dashboard — Intellibiz{% endblock %}
+{% block page_heading %}Main Character Dashboard ✨{% endblock %}
+{% block page_subheading %}Real-time operational pulse, cash flow &amp; ML foresight{% endblock %}
+
+{% block content %}
+{% if is_cold_workspace %}
+<div class="bento-card mb-4 border-2" style="border-color: var(--ib-violet) !important; background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(200,255,0,0.12));">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div>
+      <span class="kpi-pill pill-violet mb-2">Cold-Start Mode Active</span>
+      <h4 class="fw-bold mb-1">Brand new workspace? Let's get this bread 🍞</h4>
+      <p class="text-muted mb-0">Add your first inventory SKUs and ring up a POS invoice, or drop 90 days of realistic demo data right now.</p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'operations:inventory_list' %}" class="btn btn-outline-dark rounded-3">Add SKUs</a>
+      {% if request.user.is_owner %}
+      <form method="post" action="{% url 'core:settings' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="seed_demo_data">
+        <button type="submit" class="btn btn-volt px-3">Drop 90-Day Demo Data ✨</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- KPI Bento Grid -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="bento-card bento-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="text-muted small fw-semibold">Bag Secured (Revenue)</span>
+        <span class="kpi-pill pill-volt"><i class="bi bi-graph-up-arrow"></i> Inflow</span>
+      </div>
+      <div class="fs-3 fw-bold brand-font mono">{{ active_business.currency_symbol }}{{ total_revenue|floatformat:2|intcomma }}</div>
+      <div class="small text-muted mt-1">Completed invoices + misc income</div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="bento-card bento-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="text-muted small fw-semibold">Burn Rate (Expenses)</span>
+        <span class="kpi-pill pill-rose"><i class="bi bi-fire"></i> Outflow</span>
+      </div>
+      <div class="fs-3 fw-bold brand-font mono">{{ active_business.currency_symbol }}{{ total_expenses|floatformat:2|intcomma }}</div>
+      <div class="small text-muted mt-1">Operational rent, payroll &amp; supplies</div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="bento-card bento-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="text-muted small fw-semibold">Vibe Check (Net Profit)</span>
+        {% if net_profit >= 0 %}
+        <span class="kpi-pill pill-mint">Slaying</span>
+        {% else %}
+        <span class="kpi-pill pill-rose">In the Red</span>
+        {% endif %}
+      </div>
+      <div class="fs-3 fw-bold brand-font mono">{{ active_business.currency_symbol }}{{ net_profit|floatformat:2|intcomma }}</div>
+      <div class="small text-muted mt-1">Revenue minus operational burn</div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="bento-card bento-card-hover h-100">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="text-muted small fw-semibold">Stock Valuation</span>
+        {% if low_stock_count > 0 %}
+        <span class="kpi-pill pill-amber">{{ low_stock_count }} Low Stock</span>
+        {% else %}
+        <span class="kpi-pill pill-mint">Stocked Up</span>
+        {% endif %}
+      </div>
+      <div class="fs-3 fw-bold brand-font mono">{{ active_business.currency_symbol }}{{ stock_valuation|floatformat:2|intcomma }}</div>
+      <div class="small text-muted mt-1">At cost across active SKUs</div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="bento-card h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h5 class="fw-bold mb-0">Monthly Cash Flow 💸</h5>
+          <small class="text-muted">Revenue vs. Expenses over recent months</small>
+        </div>
+        {% if request.user.is_manager_or_owner %}
+        <a href="{% url 'operations:ledger_list' %}" class="btn btn-sm btn-outline-secondary rounded-3">Open Ledger</a>
+        {% endif %}
+      </div>
+      <div style="height: 280px;">
+        <canvas id="cashflowChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="bento-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h5 class="fw-bold mb-0">Where Cash Goes</h5>
+          <small class="text-muted">Expense category split</small>
+        </div>
+      </div>
+      <div style="height: 280px;">
+        <canvas id="expenseDoughnut"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Forecast Preview + Alerts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="bento-card h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div>
+          <span class="kpi-pill pill-violet mb-1">Crystal Ball · {{ forecast.horizon_days }}d</span>
+          <h5 class="fw-bold mb-0">AI Revenue Trajectory &amp; Confidence Band</h5>
+        </div>
+        {% if request.user.is_manager_or_owner %}
+        <a href="{% url 'analytics:ml_hub' %}" class="btn btn-sm btn-violet">Full AI Lab <i class="bi bi-arrow-right"></i></a>
+        {% endif %}
+      </div>
+      <p class="small text-muted mb-3">{{ forecast.summary.vibe_note }}</p>
+      <div style="height: 240px;">
+        <canvas id="forecastPreviewChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="bento-card h-100 d-flex flex-column gap-3">
+      <div>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>Low-Stock Radar</h6>
+          <a href="{% url 'operations:inventory_list' %}?filter=low" class="small text-decoration-none">View all</a>
+        </div>
+        {% for item in low_stock_products %}
+        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+          <div>
+            <div class="fw-semibold small">{{ item.name }}</div>
+            <div class="mono text-muted" style="font-size: 0.72rem;">{{ item.sku }} · Reorder @ {{ item.reorder_level }}</div>
+          </div>
+          <span class="kpi-pill pill-amber mono">{{ item.stock_quantity }} {{ item.unit }}</span>
+        </div>
+        {% empty %}
+        <div class="small text-muted py-2">No cap, every SKU is comfortably above reorder levels.</div>
+        {% endfor %}
+      </div>
+
+      {% if request.user.is_manager_or_owner %}
+      <div>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-radar text-danger me-1"></i>Sus Transactions Queue</h6>
+          <a href="{% url 'analytics:ml_hub' %}#anomalies" class="small text-decoration-none">Review</a>
+        </div>
+        {% for anom in pending_anomalies %}
+        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+          <div class="text-truncate pe-2">
+            <div class="fw-semibold small text-truncate">{{ anom.title }}</div>
+            <div class="text-muted text-truncate" style="font-size: 0.73rem;">{{ anom.reason }}</div>
+          </div>
+          <span class="kpi-pill pill-rose mono">{{ active_business.currency_symbol }}{{ anom.amount|floatformat:0 }}</span>
+        </div>
+        {% empty %}
+        <div class="small text-muted py-2">All flagged transactions have been vibe-checked!</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Recent Invoices + Benchmark Banner -->
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="bento-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Latest Receipts 🧾</h5>
+        <a href="{% url 'operations:invoice_list' %}" class="btn btn-sm btn-outline-secondary rounded-3">All Invoices</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr class="text-muted small">
+              <th>Invoice #</th>
+              <th>Customer</th>
+              <th>Method</th>
+              <th>Date</th>
+              <th class="text-end">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for inv in recent_invoices %}
+            <tr>
+              <td class="mono fw-semibold">
+                <a href="{% url 'operations:invoice_detail' inv.pk %}" class="text-decoration-none">{{ inv.invoice_number }}</a>
+              </td>
+              <td>{{ inv.customer_name }}</td>
+              <td><span class="badge text-bg-light border">{{ inv.payment_method }}</span></td>
+              <td class="small text-muted">{{ inv.invoice_date|date:"d M, H:i" }}</td>
+              <td class="text-end mono fw-bold">{{ active_business.currency_symbol }}{{ inv.grand_total|floatformat:2|intcomma }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-4">No sales yet — ring up your first POS bill!</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="bento-card h-100 d-flex flex-column justify-content-between" style="background: linear-gradient(155deg, #0b1120 0%, #1e1b4b 100%); color: #fff;">
+      <div>
+        <span class="kpi-pill pill-volt mb-2">Peer Flex Benchmark</span>
+        {% if benchmark %}
+        <h3 class="fw-bold mb-1">{{ benchmark.overall_percentile|floatformat:0 }}th Percentile</h3>
+        <p class="small text-white-50 mb-3">
+          In <strong>{{ benchmark.sector }}</strong> · Cosine Similarity to Top-Quartile: <strong>{{ benchmark.similarity_score }}%</strong>
+        </p>
+        <ul class="small ps-3 mb-3 text-light">
+          {% for insight in benchmark.insights|slice:":2" %}
+          <li class="mb-1">{{ insight }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <h4 class="fw-bold">Unlock Sector Scorecards</h4>
+        <p class="small text-white-50">Log a few sales to compare your margins and burn ratio against MSME sector peers.</p>
+        {% endif %}
+      </div>
+      {% if request.user.is_manager_or_owner %}
+      <a href="{% url 'analytics:ml_hub' %}#benchmark" class="btn btn-volt w-100">Inspect Sector Scorecard</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const cur = "{{ active_business.currency_symbol|escapejs }}";
+  const cashflow = {{ cashflow_chart_json|safe }};
+  const expData = {{ expense_chart_json|safe }};
+  const fc = {{ forecast_series_json|safe }};
+
+  new Chart(document.getElementById('cashflowChart'), {
+    type: 'bar',
+    data: {
+      labels: cashflow.labels,
+      datasets: [
+        { label: 'Revenue', data: cashflow.revenue, backgroundColor: '#7c3aed', borderRadius: 8 },
+        { label: 'Expenses', data: cashflow.expense, backgroundColor: '#f43f5e', borderRadius: 8 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'top' } },
+      scales: {
+        y: { beginAtZero: true, ticks: { callback: v => cur + v.toLocaleString() } }
+      }
+    }
+  });
+
+  new Chart(document.getElementById('expenseDoughnut'), {
+    type: 'doughnut',
+    data: {
+      labels: expData.labels,
+      datasets: [{
+        data: expData.values,
+        backgroundColor: ['#7c3aed', '#c8ff00', '#0ea5e9', '#f43f5e', '#f59e0b', '#10b981', '#64748b'],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '66%',
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+
+  if (fc && fc.history_labels) {
+    const labels = [...fc.history_labels, ...fc.forecast_labels];
+    const histPad = new Array(fc.forecast_labels.length).fill(null);
+    const futPad = new Array(fc.history_labels.length).fill(null);
+    // Connect last historical point smoothly
+    const fcLine = [...futPad];
+    if (fc.history_revenue.length && fc.forecast_revenue.length) {
+      fcLine[fc.history_revenue.length - 1] = fc.history_revenue[fc.history_revenue.length - 1];
+    }
+    const fcData = [...futPad.slice(0, -1), fc.history_revenue[fc.history_revenue.length - 1], ...fc.forecast_revenue];
+    const upperData = [...futPad, ...fc.forecast_revenue_upper];
+    const lowerData = [...futPad, ...fc.forecast_revenue_lower];
+
+    new Chart(document.getElementById('forecastPreviewChart'), {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Actual Daily Revenue',
+            data: [...fc.history_revenue, ...histPad],
+            borderColor: '#0f172a',
+            backgroundColor: 'rgba(15,23,42,0.08)',
+            tension: 0.3,
+            fill: false
+          },
+          {
+            label: 'AI Forecast',
+            data: fcData,
+            borderColor: '#7c3aed',
+            borderDash: [6, 4],
+            tension: 0.3,
+            fill: false
+          },
+          {
+            label: 'Upper 90% CI',
+            data: upperData,
+            borderColor: 'transparent',
+            backgroundColor: 'rgba(124,58,237,0.14)',
+            fill: '+1',
+            pointRadius: 0
+          },
+          {
+            label: 'Lower 90% CI',
+            data: lowerData,
+            borderColor: 'transparent',
+            fill: false,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: true } },
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

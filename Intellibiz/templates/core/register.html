@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Create Workspace — Intellibiz{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+  <div class="col-lg-8 col-xl-7">
+    <div class="bento-card p-4 p-lg-5 shadow-lg">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <span class="kpi-pill pill-violet mb-2">New Tenant Onboarding</span>
+          <h2 class="fw-bold mb-0">Spin Up Your Intellibiz Workspace 🚀</h2>
+        </div>
+        <a href="{% url 'core:login' %}" class="btn btn-sm btn-outline-secondary rounded-3">Back to Login</a>
+      </div>
+      <p class="text-muted mb-4">Set up your isolated business vault, tax defaults, and Owner credentials.</p>
+
+      <form method="post">
+        {% csrf_token %}
+        <div class="row g-3">
+          <div class="col-md-7">
+            <label class="form-label fw-semibold small">Business / Brand Name</label>
+            <input type="text" name="business_name" class="form-control rounded-3" placeholder="e.g. Boba & Bytes Studio" required>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label fw-semibold small">Industry Sector (for ML Benchmarks)</label>
+            <select name="sector" class="form-select rounded-3">
+              {% for val, label in sector_choices %}
+              <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Currency</label>
+            <select name="currency_symbol" class="form-select rounded-3">
+              {% for val, label in currency_choices %}
+              <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Default Tax / GST Rate (%)</label>
+            <input type="number" step="0.01" name="default_tax_rate" class="form-control rounded-3" value="18.00">
+          </div>
+
+          <div class="col-12"><hr class="my-2"></div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Your Display Name</label>
+            <input type="text" name="display_name" class="form-control rounded-3" placeholder="e.g. Harshvardhan K.">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Owner Username</label>
+            <input type="text" name="username" class="form-control rounded-3" placeholder="e.g. harsh_ceo" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Email (optional)</label>
+            <input type="email" name="email" class="form-control rounded-3" placeholder="founder@brand.com">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold small">Password (min 6 chars)</label>
+            <input type="password" name="password" class="form-control rounded-3" minlength="6" required>
+          </div>
+
+          <div class="col-12">
+            <div class="form-check p-3 rounded-4 border" style="background: var(--ib-surface-alt);">
+              <input class="form-check-input ms-0 me-2" type="checkbox" name="seed_demo" id="seedDemoCheck" checked>
+              <label class="form-check-label fw-semibold" for="seedDemoCheck">
+                Pre-load 60 days of realistic synthetic sales, SKUs &amp; expenses ✨
+              </label>
+              <div class="small text-muted mt-1">Uncheck to start from zero and test the Cold-Start ML fallbacks.</div>
+            </div>
+          </div>
+
+          <div class="col-12 pt-2">
+            <button type="submit" class="btn btn-volt btn-lg w-100">Launch Workspace</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

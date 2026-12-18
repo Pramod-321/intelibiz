@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Workspace Settings — Intellibiz{% endblock %}
+{% block page_heading %}Workspace Settings{% endblock %}
+{% block page_subheading %}Configure sector metadata, tax defaults, or seed demo telemetry{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="bento-card">
+      <h5 class="fw-bold mb-3">Brand &amp; Tax Metadata</h5>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_settings">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Business Name</label>
+            <input type="text" name="name" class="form-control rounded-3" value="{{ active_business.name }}" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Industry Sector</label>
+            <select name="sector" class="form-select rounded-3">
+              {% for val, label in sector_choices %}
+              <option value="{{ val }}" {% if active_business.sector == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">Currency</label>
+            <select name="currency_symbol" class="form-select rounded-3">
+              {% for val, label in currency_choices %}
+              <option value="{{ val }}" {% if active_business.currency_symbol == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">Default Tax Rate (%)</label>
+            <input type="number" step="0.01" name="default_tax_rate" class="form-control rounded-3" value="{{ active_business.default_tax_rate }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">GSTIN / Tax ID</label>
+            <input type="text" name="tax_id" class="form-control rounded-3" value="{{ active_business.tax_id }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Phone</label>
+            <input type="text" name="phone" class="form-control rounded-3" value="{{ active_business.phone }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Email</label>
+            <input type="email" name="email" class="form-control rounded-3" value="{{ active_business.email }}">
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Address (shown on PDF invoices)</label>
+            <textarea name="address" rows="2" class="form-control rounded-3">{{ active_business.address }}</textarea>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-volt px-4">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="bento-card">
+      <span class="kpi-pill pill-violet mb-2">Live Evaluation Helper</span>
+      <h5 class="fw-bold">Synthetic Data Generator ✨</h5>
+      <p class="text-muted small">
+        Need multi-month history right now to flex Ridge Forecasting, Isolation Forest anomalies, and Sector Benchmarks? Drop 90 days of realistic operational data into this workspace.
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="seed_demo_data">
+        <button type="submit" class="btn btn-violet w-100">
+          <i class="bi bi-magic me-1"></i>Drop 90-Day Demo Data
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

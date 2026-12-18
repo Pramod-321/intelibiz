@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Squad & Roles — Intellibiz{% endblock %}
+{% block page_heading %}Squad &amp; RBAC Permissions{% endblock %}
+{% block page_subheading %}Least-privilege access control for Owners, Managers, and POS Crew{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="bento-card">
+      <h5 class="fw-bold mb-1">Recruit Crew Member 🧑‍🚀</h5>
+      <p class="text-muted small mb-3">Accounts are strictly scoped to <strong>{{ active_business.name }}</strong>.</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create">
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Display Name</label>
+          <input type="text" name="display_name" class="form-control rounded-3" placeholder="e.g. Riya S." required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Username</label>
+          <input type="text" name="username" class="form-control rounded-3" placeholder="riya_pos" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Email</label>
+          <input type="email" name="email" class="form-control rounded-3" placeholder="riya@store.com">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Role</label>
+          <select name="role" class="form-select rounded-3">
+            {% for val, label in role_choices %}
+            <option value="{{ val }}" {% if val == 'STAFF' %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Temp Password</label>
+          <input type="password" name="password" class="form-control rounded-3" minlength="6" required>
+        </div>
+        <button type="submit" class="btn btn-volt w-100">Add to Workspace</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="bento-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Active Roster ({{ members|length }})</h5>
+        <span class="kpi-pill pill-violet">Strict Tenant Isolation</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr class="text-muted small">
+              <th>Member</th>
+              <th>Username</th>
+              <th>Role Assignment</th>
+              <th>Status</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in members %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ m.friendly_name }}</div>
+                <div class="small text-muted">{{ m.email|default:"—" }}</div>
+              </td>
+              <td class="mono small">{{ m.username }}</td>
+              <td>
+                <form method="post" class="d-flex gap-1 align-items-center">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="update_role">
+                  <input type="hidden" name="member_id" value="{{ m.id }}">
+                  <select name="role" class="form-select form-select-sm rounded-3" style="max-width: 170px;" onchange="this.form.submit()">
+                    {% for val, label in role_choices %}
+                    <option value="{{ val }}" {% if m.role == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </td>
+              <td>
+                {% if m.is_active %}
+                <span class="kpi-pill pill-mint">Active</span>
+                {% else %}
+                <span class="kpi-pill pill-rose">Paused</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if m != request.user %}
+                <form method="post" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="toggle_active">
+                  <input type="hidden" name="member_id" value="{{ m.id }}">
+                  <button type="submit" class="btn btn-sm btn-outline-secondary rounded-3">
+                    {% if m.is_active %}Pause{% else %}Activate{% endif %}
+                  </button>
+                </form>
+                {% else %}
+                <span class="small text-muted">You (CEO)</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

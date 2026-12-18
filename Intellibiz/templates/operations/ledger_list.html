@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Income & Burn Ledger — Intellibiz{% endblock %}
+{% block page_heading %}Income &amp; Expense Ledger 💸{% endblock %}
+{% block page_subheading %}Monthly P&amp;L, tax-slab summary &amp; automated anomaly scanning{% endblock %}
+
+{% block content %}
+<!-- Period Filter & Summary Cards -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="btn-group">
+    <a href="?period=month" class="btn btn-sm {% if period == 'month' %}btn-dark{% else %}btn-outline-secondary{% endif %}">This Month</a>
+    <a href="?period=30d" class="btn btn-sm {% if period == '30d' %}btn-dark{% else %}btn-outline-secondary{% endif %}">30 Days</a>
+    <a href="?period=90d" class="btn btn-sm {% if period == '90d' %}btn-dark{% else %}btn-outline-secondary{% endif %}">90 Days</a>
+    <a href="?period=all" class="btn btn-sm {% if period == 'all' %}btn-dark{% else %}btn-outline-secondary{% endif %}">All Time</a>
+  </div>
+
+  <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+    <input type="date" name="start" value="{{ start_date }}" class="form-control form-control-sm rounded-3" style="width: auto;">
+    <span class="small text-muted">to</span>
+    <input type="date" name="end" value="{{ end_date }}" class="form-control form-control-sm rounded-3" style="width: auto;">
+    <button type="submit" class="btn btn-sm btn-outline-primary rounded-3">Apply Range</button>
+    <a href="{% url 'operations:ledger_export' %}" class="btn btn-sm btn-outline-secondary rounded-3"><i class="bi bi-download me-1"></i>CSV</a>
+  </form>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="bento-card h-100">
+      <div class="small text-muted">Total Inflow (Sales + Misc)</div>
+      <div class="fs-4 fw-bold mono text-primary">{{ active_business.currency_symbol }}{{ total_revenue|floatformat:2|intcomma }}</div>
+      <div class="small text-muted">Sales: {{ active_business.currency_symbol }}{{ sales_rev|floatformat:0|intcomma }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="bento-card h-100">
+      <div class="small text-muted">Total Burn (Expenses)</div>
+      <div class="fs-4 fw-bold mono text-danger">{{ active_business.currency_symbol }}{{ total_expenses|floatformat:2|intcomma }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="bento-card h-100">
+      <div class="small text-muted">Net Profit / Loss</div>
+      <div class="fs-4 fw-bold mono {% if net_profit >= 0 %}text-success{% else %}text-danger{% endif %}">
+        {{ active_business.currency_symbol }}{{ net_profit|floatformat:2|intcomma }}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="bento-card h-100">
+      <div class="small text-muted">Tax Collected (Filing Helper)</div>
+      <div class="fs-4 fw-bold mono">{{ active_business.currency_symbol }}{{ total_tax_collected|floatformat:2|intcomma }}</div>
+      <div class="small text-muted">On {{ active_business.currency_symbol }}{{ taxable_sales|floatformat:0|intcomma }} sales</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Add Entry Form + Category Breakdown -->
+  <div class="col-lg-4">
+    <div class="bento-card mb-4">
+      <h5 class="fw-bold mb-1">Log Income or Expense</h5>
+      <p class="small text-muted mb-3">Automatically scanned by our Isolation Forest anomaly detector.</p>
+      <form method="post">
+        {% csrf_token %}
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Entry Type</label>
+          <select name="entry_type" id="entryTypeSelect" class="form-select rounded-3" onchange="syncCategories()">
+            <option value="EXPENSE">Operational Expense</option>
+            <option value="INCOME">Misc / Non-Invoice Income</option>
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Category</label>
+          <select name="category" id="entryCatSelect" class="form-select rounded-3">
+            {% for cat in expense_categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Title / Description</label>
+          <input type="text" name="title" class="form-control rounded-3" placeholder="e.g. Monthly Oat Milk Delivery" required>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Amount ({{ active_business.currency_symbol }})</label>
+            <input type="number" step="0.01" min="0.01" name="amount" class="form-control rounded-3" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Date</label>
+            <input type="date" name="entry_date" class="form-control rounded-3" value="{{ today_iso }}" required>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Payment Method</label>
+          <select name="payment_method" class="form-select rounded-3">
+            <option value="UPI">UPI</option>
+            <option value="BANK">Bank Transfer</option>
+            <option value="CARD">Card</option>
+            <option value="CASH">Cash</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-volt w-100">Record Entry</button>
+      </form>
+    </div>
+
+    <div class="bento-card">
+      <h6 class="fw-bold mb-3">Expense Mix (Selected Period)</h6>
+      {% for row in exp_breakdown %}
+      <div class="d-flex justify-content-between align-items-center py-2 border-bottom small">
+        <span class="fw-semibold">{{ row.category }}</span>
+        <span class="mono fw-bold">{{ active_business.currency_symbol }}{{ row.total|floatformat:2|intcomma }}</span>
+      </div>
+      {% empty %}
+      <div class="small text-muted">No expenses in this range.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Ledger Table -->
+  <div class="col-lg-8">
+    <div class="bento-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Financial Ledger</h5>
+        <div class="btn-group">
+          <a href="?period={{ period }}&start={{ start_date }}&end={{ end_date }}&type=ALL" class="btn btn-sm {% if type_filter == 'ALL' %}btn-dark{% else %}btn-outline-secondary{% endif %}">All</a>
+          <a href="?period={{ period }}&start={{ start_date }}&end={{ end_date }}&type=EXPENSE" class="btn btn-sm {% if type_filter == 'EXPENSE' %}btn-danger{% else %}btn-outline-secondary{% endif %}">Expenses</a>
+          <a href="?period={{ period }}&start={{ start_date }}&end={{ end_date }}&type=INCOME" class="btn btn-sm {% if type_filter == 'INCOME' %}btn-success{% else %}btn-outline-secondary{% endif %}">Income</a>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr class="text-muted small">
+              <th>Date</th>
+              <th>Type</th>
+              <th>Category</th>
+              <th>Title</th>
+              <th class="text-end">Amount</th>
+              {% if request.user.is_owner %}<th></th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in entries %}
+            <tr>
+              <td class="mono small text-nowrap">{{ e.entry_date|date:"d M Y" }}</td>
+              <td>
+                {% if e.entry_type == 'EXPENSE' %}
+                <span class="kpi-pill pill-rose">Burn</span>
+                {% else %}
+                <span class="kpi-pill pill-mint">Income</span>
+                {% endif %}
+              </td>
+              <td><span class="badge text-bg-light border">{{ e.category }}</span></td>
+              <td class="fw-semibold small">{{ e.title }}</td>
+              <td class="text-end mono fw-bold {% if e.entry_type == 'EXPENSE' %}text-danger{% else %}text-success{% endif %}">
+                {% if e.entry_type == 'EXPENSE' %}-{% else %}+{% endif %}{{ active_business.currency_symbol }}{{ e.amount|floatformat:2|intcomma }}
+              </td>
+              {% if request.user.is_owner %}
+              <td class="text-end">
+                <form method="post" action="{% url 'operations:ledger_delete' e.pk %}" onsubmit="return confirm('Delete this entry? (Logged to Audit Trail)');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger rounded-3"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+              {% endif %}
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-4">No ledger entries in this period.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const EXP_CATS = [{% for c in expense_categories %}"{{ c|escapejs }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+const INC_CATS = [{% for c in income_categories %}"{{ c|escapejs }}"{% if not forloop.last %},{% endif %}{% endfor %}];
+
+function syncCategories() {
+  const type = document.getElementById('entryTypeSelect').value;
+  const sel = document.getElementById('entryCatSelect');
+  const list = type === 'INCOME' ? INC_CATS : EXP_CATS;
+  sel.innerHTML = list.map(c => `<option value="${c}">${c}</option>`).join('');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Quick POS Bill — Intellibiz{% endblock %}
+{% block page_heading %}Quick POS &amp; Atomic Invoicing ⚡{% endblock %}
+{% block page_subheading %}Multi-item checkout with automatic stock validation &amp; deduction{% endblock %}
+
+{% block content %}
+<form method="post" id="posForm">
+  {% csrf_token %}
+  <input type="hidden" name="items_json" id="itemsJsonInput">
+
+  <div class="row g-4">
+    <!-- Left: Line Items Builder -->
+    <div class="col-lg-8">
+      <div class="bento-card mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0">Cart Line Items 🛒</h5>
+          <button type="button" class="btn btn-sm btn-volt" id="addLineBtn">
+            <i class="bi bi-plus-lg me-1"></i>Add Line Item
+          </button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead>
+              <tr class="text-muted small">
+                <th style="width: 44%;">Product / SKU</th>
+                <th class="text-end">Unit Price</th>
+                <th style="width: 110px;">Qty</th>
+                <th class="text-end">Line Total</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="posLinesBody"></tbody>
+          </table>
+        </div>
+        <div id="posEmptyNotice" class="text-center text-muted py-4 d-none">
+          Cart is empty — smash "Add Line Item" to start billing.
+        </div>
+      </div>
+
+      <div class="bento-card">
+        <h6 class="fw-bold mb-3">Customer Details</h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Customer Name</label>
+            <input type="text" name="customer_name" class="form-control rounded-3" value="Walk-in Customer" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Phone (optional)</label>
+            <input type="text" name="customer_phone" class="form-control rounded-3" placeholder="+91 98xxx xxxxx">
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Invoice Notes (optional)</label>
+            <input type="text" name="notes" class="form-control rounded-3" placeholder="e.g. Loyalty member or takeaway order">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Checkout Summary -->
+    <div class="col-lg-4">
+      <div class="bento-card sticky-top" style="top: 84px;">
+        <span class="kpi-pill pill-volt mb-2">Atomic Transaction</span>
+        <h5 class="fw-bold mb-3">Bag Summary 💸</h5>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Discount (%)</label>
+            <input type="number" step="0.01" min="0" max="100" name="discount_percent" id="discountInput" class="form-control rounded-3" value="0">
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Tax / GST (%)</label>
+            <input type="number" step="0.01" min="0" max="100" name="tax_percent" id="taxInput" class="form-control rounded-3" value="{{ active_business.default_tax_rate }}">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Payment Method</label>
+          <select name="payment_method" class="form-select rounded-3">
+            {% for val, label in payment_choices %}
+            <option value="{{ val }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="p-3 rounded-4 border mb-3" style="background: var(--ib-surface-alt);">
+          <div class="d-flex justify-content-between small mb-1">
+            <span class="text-muted">Subtotal</span>
+            <span class="mono fw-semibold" id="sumSubtotal">{{ active_business.currency_symbol }}0.00</span>
+          </div>
+          <div class="d-flex justify-content-between small mb-1">
+            <span class="text-muted">Discount</span>
+            <span class="mono text-danger" id="sumDiscount">-{{ active_business.currency_symbol }}0.00</span>
+          </div>
+          <div class="d-flex justify-content-between small mb-2">
+            <span class="text-muted">Tax</span>
+            <span class="mono" id="sumTax">{{ active_business.currency_symbol }}0.00</span>
+          </div>
+          <div class="d-flex justify-content-between fs-5 fw-bold border-top pt-2">
+            <span>Grand Total</span>
+            <span class="mono text-primary" id="sumGrand">{{ active_business.currency_symbol }}0.00</span>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-volt btn-lg w-100">
+          <i class="bi bi-check2-circle me-1"></i>Lock In &amp; Generate Invoice
+        </button>
+        <div class="small text-muted text-center mt-2">
+          Stock deducts atomically via <code>transaction.atomic()</code>.
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const PRODUCTS = {{ products_json|safe }};
+  const CUR = "{{ active_business.currency_symbol|escapejs }}";
+  const tbody = document.getElementById('posLinesBody');
+  const discountEl = document.getElementById('discountInput');
+  const taxEl = document.getElementById('taxInput');
+
+  function makeOptionsHtml(selectedId) {
+    return PRODUCTS.map(p => {
+      const dis = p.stock <= 0 ? 'disabled' : '';
+      const sel = String(p.id) === String(selectedId) ? 'selected' : '';
+      return `<option value="${p.id}" ${sel} ${dis}>${p.name} (${p.sku}) — Stock: ${p.stock} ${p.unit}</option>`;
+    }).join('');
+  }
+
+  function addLine(defaultProdId = null) {
+    const avail = PRODUCTS.find(p => p.stock > 0) || PRODUCTS[0];
+    if (!avail) {
+      document.getElementById('posEmptyNotice').classList.remove('d-none');
+      return;
+    }
+    const chosenId = defaultProdId || avail.id;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>
+        <select class="form-select form-select-sm rounded-3 js-prod">${makeOptionsHtml(chosenId)}</select>
+        <div class="small text-muted mt-1 js-stock-hint"></div>
+      </td>
+      <td class="text-end mono js-unit-price"></td>
+      <td>
+        <input type="number" min="1" value="1" class="form-control form-control-sm rounded-3 mono js-qty">
+      </td>
+      <td class="text-end mono fw-bold js-line-total"></td>
+      <td class="text-end">
+        <button type="button" class="btn btn-sm btn-outline-danger rounded-3 js-rm"><i class="bi bi-trash"></i></button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+
+    tr.querySelector('.js-prod').addEventListener('change', recalc);
+    tr.querySelector('.js-qty').addEventListener('input', recalc);
+    tr.querySelector('.js-rm').addEventListener('click', function() {
+      tr.remove();
+      recalc();
+    });
+    recalc();
+  }
+
+  function recalc() {
+    let subtotal = 0;
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    document.getElementById('posEmptyNotice').classList.toggle('d-none', rows.length > 0);
+
+    rows.forEach(tr => {
+      const pid = Number(tr.querySelector('.js-prod').value);
+      const prod = PRODUCTS.find(p => p.id === pid);
+      const qtyInput = tr.querySelector('.js-qty');
+      let qty = Math.max(1, parseInt(qtyInput.value || '1', 10));
+
+      if (prod) {
+        qtyInput.max = prod.stock;
+        const hint = tr.querySelector('.js-stock-hint');
+        if (qty > prod.stock) {
+          hint.innerHTML = `<span class="text-danger fw-semibold">Only ${prod.stock} left in stock!</span>`;
+        } else if (prod.stock <= prod.reorder) {
+          hint.innerHTML = `<span class="text-warning">Low stock: ${prod.stock} ${prod.unit}</span>`;
+        } else {
+          hint.textContent = `Available: ${prod.stock} ${prod.unit}`;
+        }
+        const lt = prod.price * qty;
+        subtotal += lt;
+        tr.querySelector('.js-unit-price').textContent = CUR + prod.price.toFixed(2);
+        tr.querySelector('.js-line-total').textContent = CUR + lt.toFixed(2);
+      }
+    });
+
+    const discPct = Math.max(0, Math.min(100, parseFloat(discountEl.value || '0')));
+    const taxPct = Math.max(0, Math.min(100, parseFloat(taxEl.value || '0')));
+    const discAmt = subtotal * (discPct / 100);
+    const taxable = Math.max(0, subtotal - discAmt);
+    const taxAmt = taxable * (taxPct / 100);
+    const grand = taxable + taxAmt;
+
+    document.getElementById('sumSubtotal').textContent = CUR + subtotal.toFixed(2);
+    document.getElementById('sumDiscount').textContent = '-' + CUR + discAmt.toFixed(2);
+    document.getElementById('sumTax').textContent = CUR + taxAmt.toFixed(2);
+    document.getElementById('sumGrand').textContent = CUR + grand.toFixed(2);
+  }
+
+  document.getElementById('addLineBtn').addEventListener('click', () => addLine());
+  discountEl.addEventListener('input', recalc);
+  taxEl.addEventListener('input', recalc);
+
+  document.getElementById('posForm').addEventListener('submit', function(e) {
+    const payload = [];
+    tbody.querySelectorAll('tr').forEach(tr => {
+      const pid = Number(tr.querySelector('.js-prod').value);
+      const qty = Math.max(1, parseInt(tr.querySelector('.js-qty').value || '1', 10));
+      if (pid && qty > 0) payload.push({ product_id: pid, quantity: qty });
+    });
+    if (!payload.length) {
+      e.preventDefault();
+      alert('Add at least one line item first!');
+      return;
+    }
+    document.getElementById('itemsJsonInput').value = JSON.stringify(payload);
+  });
+
+  // Boot with 1 row
+  if (PRODUCTS.length) addLine();
+  else document.getElementById('posEmptyNotice').classList.remove('d-none');
+})();
+</script>
+{% endblock %}

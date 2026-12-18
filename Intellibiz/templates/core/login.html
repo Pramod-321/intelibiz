@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Sign In — Intellibiz{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center min-vh-100 py-4">
+  <div class="col-lg-10 col-xl-9">
+    <div class="bento-card p-0 overflow-hidden shadow-lg">
+      <div class="row g-0">
+        <!-- Left Hero Panel -->
+        <div class="col-md-6 p-4 p-lg-5 d-flex flex-column justify-content-between text-white" style="background: linear-gradient(155deg, #0b1120 0%, #1e1b4b 60%, #4c1d95 100%);">
+          <div>
+            <div class="d-flex align-items-center gap-2 mb-4">
+              <div class="ib-brand-mark">IB</div>
+              <span class="brand-font fs-4 fw-bold">Intellibiz</span>
+            </div>
+            <span class="kpi-pill pill-volt mb-3"><i class="bi bi-stars"></i> MSME Ops + Applied ML</span>
+            <h1 class="display-6 fw-bold mb-3">Run your biz like the main character.</h1>
+            <p class="text-white-50 mb-4">
+              Atomic POS billing, real-time inventory sync, cash-flow tracking, Ridge forecasting, Isolation Forest anomaly radar, and peer benchmarking — zero spreadsheet chaos.
+            </p>
+          </div>
+          <div class="p-3 rounded-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);">
+            <div class="small fw-bold text-warning mb-1"><i class="bi bi-lightning-charge-fill me-1"></i>Instant Demo Workspaces</div>
+            <div class="small text-white-50 mb-2">Test RBAC &amp; multi-tenant isolation in one tap (password: <code class="text-white">demo1234</code>):</div>
+            <div class="d-flex flex-wrap gap-2">
+              {% for acc in demo_accounts %}
+              <form method="post" action="{% url 'core:demo_login' %}">
+                {% csrf_token %}
+                <input type="hidden" name="username" value="{{ acc.username }}">
+                <button type="submit" class="btn btn-sm btn-outline-light rounded-3" style="font-size: 0.78rem;">
+                  <strong>{{ acc.username }}</strong> · {{ acc.role }}
+                  <span class="text-info">({{ acc.business.currency_symbol }})</span>
+                </button>
+              </form>
+              {% empty %}
+              <span class="small text-white-50">No demo accounts seeded yet.</span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Login Form -->
+        <div class="col-md-6 p-4 p-lg-5 d-flex flex-column justify-content-center">
+          <h2 class="fw-bold mb-1">Welcome back 👋</h2>
+          <p class="text-muted mb-4">Sign in to your isolated business workspace.</p>
+
+          <form method="post" class="needs-validation">
+            {% csrf_token %}
+            <div class="mb-3">
+              <label class="form-label fw-semibold small">Username</label>
+              <input type="text" name="username" class="form-control form-control-lg rounded-3" placeholder="e.g. ceo_aryan" required autofocus>
+            </div>
+            <div class="mb-4">
+              <label class="form-label fw-semibold small">Password</label>
+              <input type="password" name="password" class="form-control form-control-lg rounded-3" placeholder="••••••••" required>
+            </div>
+            <button type="submit" class="btn btn-volt btn-lg w-100 py-2 mb-3">
+              Lock In &amp; Enter <i class="bi bi-arrow-right ms-1"></i>
+            </button>
+          </form>
+
+          <div class="text-center pt-3 border-top">
+            <span class="text-muted small">Launching a fresh brand?</span>
+            <a href="{% url 'core:register' %}" class="fw-bold text-decoration-none ms-1" style="color: var(--ib-violet);">
+              Create Workspace ✨
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

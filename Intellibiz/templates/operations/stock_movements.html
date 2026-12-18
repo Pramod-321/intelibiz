@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Stock Ledger — Intellibiz{% endblock %}
+{% block page_heading %}Stock Movement Audit Ledger{% endblock %}
+{% block page_subheading %}Every restock, atomic sale deduction, and manual override{% endblock %}
+
+{% block content %}
+<div class="bento-card">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">Stock Movements History</h5>
+    <a href="{% url 'operations:inventory_list' %}" class="btn btn-sm btn-outline-secondary rounded-3">Back to Catalog</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr class="text-muted small">
+          <th>Timestamp</th>
+          <th>Product (SKU)</th>
+          <th>Movement</th>
+          <th class="text-end">Delta</th>
+          <th class="text-end">Stock After</th>
+          <th>Actor</th>
+          <th>Reference / Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for mv in movements %}
+        <tr>
+          <td class="mono small text-nowrap">{{ mv.created_at|date:"d M Y, H:i" }}</td>
+          <td>
+            <div class="fw-semibold">{{ mv.product.name }}</div>
+            <div class="mono small text-muted">{{ mv.product.sku }}</div>
+          </td>
+          <td><span class="kpi-pill pill-violet">{{ mv.get_movement_type_display }}</span></td>
+          <td class="text-end mono fw-bold {% if mv.quantity_delta >= 0 %}text-success{% else %}text-danger{% endif %}">
+            {% if mv.quantity_delta >= 0 %}+{% endif %}{{ mv.quantity_delta }}
+          </td>
+          <td class="text-end mono fw-semibold">{{ mv.stock_after }} {{ mv.product.unit }}</td>
+          <td class="small">{{ mv.actor.friendly_name|default:"System" }}</td>
+          <td class="small text-muted">{{ mv.reference }} {{ mv.note }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No stock movements logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

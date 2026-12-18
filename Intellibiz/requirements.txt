@@ -1,0 +1,7 @@
+Django>=5.1,<7.0
+pandas>=2.2
+numpy>=2.0
+scikit-learn>=1.5
+reportlab>=4.2
+# Optional for PostgreSQL production deployment:
+# psycopg[binary]>=3.2

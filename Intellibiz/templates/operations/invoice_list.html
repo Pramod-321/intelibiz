@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Invoices — Intellibiz{% endblock %}
+{% block page_heading %}Sales &amp; Invoices 🧾{% endblock %}
+{% block page_subheading %}Completed and cancelled receipts with atomic inventory reconciliation{% endblock %}
+
+{% block content %}
+<div class="bento-card">
+  <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <form method="get" class="d-flex gap-2">
+        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm rounded-3" placeholder="Invoice # or customer...">
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        <button class="btn btn-sm btn-outline-secondary rounded-3">Filter</button>
+      </form>
+      <div class="btn-group">
+        <a href="?status=ALL" class="btn btn-sm {% if status_filter == 'ALL' %}btn-dark{% else %}btn-outline-secondary{% endif %}">All</a>
+        <a href="?status=COMPLETED" class="btn btn-sm {% if status_filter == 'COMPLETED' %}btn-success{% else %}btn-outline-secondary{% endif %}">Completed</a>
+        <a href="?status=CANCELLED" class="btn btn-sm {% if status_filter == 'CANCELLED' %}btn-danger{% else %}btn-outline-secondary{% endif %}">Cancelled</a>
+      </div>
+    </div>
+
+    <div class="d-flex gap-2 align-items-center">
+      <span class="kpi-pill pill-mint mono">Completed: {{ active_business.currency_symbol }}{{ completed_total|floatformat:2|intcomma }}</span>
+      {% if request.user.is_manager_or_owner %}
+      <a href="{% url 'operations:sales_export' %}" class="btn btn-sm btn-outline-secondary rounded-3"><i class="bi bi-download me-1"></i>CSV</a>
+      {% endif %}
+      <a href="{% url 'operations:pos_create' %}" class="btn btn-sm btn-volt"><i class="bi bi-plus-lg me-1"></i>New Bill</a>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr class="text-muted small">
+          <th>Invoice #</th>
+          <th>Date</th>
+          <th>Customer</th>
+          <th>Payment</th>
+          <th>Status</th>
+          <th>Billed By</th>
+          <th class="text-end">Total</th>
+          <th class="text-end">Receipt</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <td class="mono fw-bold"><a href="{% url 'operations:invoice_detail' inv.pk %}" class="text-decoration-none">{{ inv.invoice_number }}</a></td>
+          <td class="small text-muted text-nowrap">{{ inv.invoice_date|date:"d M Y, H:i" }}</td>
+          <td>{{ inv.customer_name }}</td>
+          <td><span class="badge text-bg-light border">{{ inv.payment_method }}</span></td>
+          <td>
+            {% if inv.status == 'COMPLETED' %}
+            <span class="kpi-pill pill-mint">Completed</span>
+            {% else %}
+            <span class="kpi-pill pill-rose">Cancelled</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ inv.created_by.friendly_name|default:"Staff" }}</td>
+          <td class="text-end mono fw-bold">{{ active_business.currency_symbol }}{{ inv.grand_total|floatformat:2|intcomma }}</td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'operations:invoice_detail' inv.pk %}" class="btn btn-sm btn-outline-secondary rounded-3">View</a>
+            <a href="{% url 'operations:invoice_pdf' inv.pk %}" class="btn btn-sm btn-outline-dark rounded-3"><i class="bi bi-file-earmark-pdf"></i></a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No invoices yet — hit Quick POS to make your first sale!</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

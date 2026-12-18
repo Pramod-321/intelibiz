@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}AI / ML Lab — Intellibiz{% endblock %}
+{% block page_heading %}AI / ML Decision Lab 🧠{% endblock %}
+{% block page_subheading %}Scikit-learn Forecasting, IsolationForest Anomaly Radar &amp; Sector Cosine Benchmarking{% endblock %}
+
+{% block content %}
+<!-- 1. Crystal Ball Forecasting -->
+<section id="forecast" class="bento-card mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div>
+      <span class="kpi-pill pill-violet mb-1">Engine 01 · {{ forecast.model_used }}</span>
+      <h4 class="fw-bold mb-0">Crystal Ball: {{ forecast.horizon_days }}-Day Cash Flow Forecast 🔮</h4>
+      <small class="text-muted">{{ forecast.summary.vibe_note }}</small>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <div class="btn-group">
+        <a href="?horizon=7#forecast" class="btn btn-sm {% if horizon == 7 %}btn-dark{% else %}btn-outline-secondary{% endif %}">7 Days</a>
+        <a href="?horizon=14#forecast" class="btn btn-sm {% if horizon == 14 %}btn-dark{% else %}btn-outline-secondary{% endif %}">14 Days</a>
+        <a href="?horizon=30#forecast" class="btn btn-sm {% if horizon == 30 %}btn-dark{% else %}btn-outline-secondary{% endif %}">30 Days</a>
+      </div>
+      <form method="post" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="run_forecast">
+        <input type="hidden" name="horizon" value="{{ horizon }}">
+        <button type="submit" class="btn btn-sm btn-volt"><i class="bi bi-arrow-clockwise me-1"></i>Re-run Model</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-4">
+      <div class="p-3 rounded-4 border" style="background: var(--ib-surface-alt);">
+        <div class="small text-muted">Projected Revenue ({{ forecast.horizon_days }}d)</div>
+        <div class="fs-4 fw-bold mono text-primary">{{ active_business.currency_symbol }}{{ forecast.summary.projected_revenue|floatformat:2|intcomma }}</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="p-3 rounded-4 border" style="background: var(--ib-surface-alt);">
+        <div class="small text-muted">Projected Burn ({{ forecast.horizon_days }}d)</div>
+        <div class="fs-4 fw-bold mono text-danger">{{ active_business.currency_symbol }}{{ forecast.summary.projected_expense|floatformat:2|intcomma }}</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="p-3 rounded-4 border" style="background: var(--ib-surface-alt);">
+        <div class="small text-muted">Projected Net Cash Flow</div>
+        <div class="fs-4 fw-bold mono">{{ active_business.currency_symbol }}{{ forecast.summary.projected_net|floatformat:2|intcomma }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height: 310px;">
+    <canvas id="mlForecastChart"></canvas>
+  </div>
+</section>
+
+<!-- 2. Sus Radar: Anomaly Detection -->
+<section id="anomalies" class="bento-card mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div>
+      <span class="kpi-pill pill-rose mb-1">Engine 02 · IsolationForest + Category Z-Score / IQR</span>
+      <h4 class="fw-bold mb-0">Sus Radar: Transaction Anomaly Review Queue 🚨</h4>
+      <small class="text-muted">Statistical outliers, rogue spikes, off-hours entries &amp; duplicate bills surfaced for manager sign-off.</small>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="run_anomaly">
+      <button type="submit" class="btn btn-sm btn-violet"><i class="bi bi-radar me-1"></i>Scan Transactions</button>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr class="text-muted small">
+          <th>Date</th>
+          <th>Transaction</th>
+          <th>Amount</th>
+          <th>Severity</th>
+          <th>Why It Looked Sus</th>
+          <th>Status</th>
+          <th class="text-end">Vibe Check</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for flag in anomalies %}
+        <tr id="anomaly-row-{{ flag.id }}">
+          <td class="mono small text-nowrap">{{ flag.anomaly_date|date:"d M Y" }}</td>
+          <td>
+            <div class="fw-semibold">{{ flag.title }}</div>
+            <div class="small text-muted">{{ flag.get_source_type_display }} · {{ flag.category }}</div>
+          </td>
+          <td class="mono fw-bold">{{ active_business.currency_symbol }}{{ flag.amount|floatformat:2|intcomma }}</td>
+          <td>
+            <span class="kpi-pill {% if flag.anomaly_score >= 0.8 %}pill-rose{% else %}pill-amber{% endif %} mono">
+              {{ flag.anomaly_score|floatformat:2 }}
+            </span>
+          </td>
+          <td class="small" style="max-width: 340px;">{{ flag.reason }}</td>
+          <td>
+            <span id="anom-badge-{{ flag.id }}" class="kpi-pill {% if flag.status == 'VERIFIED' %}pill-mint{% elif flag.status == 'INVESTIGATING' %}pill-rose{% else %}pill-amber{% endif %}">
+              {{ flag.get_status_display }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            <button type="button"
+                    class="btn btn-sm btn-outline-success rounded-3 js-anom-btn"
+                    data-url="{% url 'analytics:anomaly_review' flag.id %}"
+                    data-id="{{ flag.id }}"
+                    data-status="VERIFIED">
+              <i class="bi bi-check2-circle"></i> Legit
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-outline-danger rounded-3 js-anom-btn"
+                    data-url="{% url 'analytics:anomaly_review' flag.id %}"
+                    data-id="{{ flag.id }}"
+                    data-status="INVESTIGATING">
+              <i class="bi bi-flag-fill"></i> Flag Sus
+            </button>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">Zero sus transactions detected right now — immaculate books.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 3. Peer Flex: Industry Benchmarking -->
+<section id="benchmark" class="bento-card">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div>
+      <span class="kpi-pill pill-volt mb-1">Engine 03 · StandardScaler + Cosine Similarity</span>
+      <h4 class="fw-bold mb-0">Peer Flex: {{ benchmark.sector }} Sector Benchmarking 🏆</h4>
+      <small class="text-muted">Comparing your financial ratios against anonymized {{ benchmark.sector }} MSME cohorts.</small>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="run_benchmark">
+      <button type="submit" class="btn btn-sm btn-dark rounded-3"><i class="bi bi-arrow-repeat me-1"></i>Refresh Benchmark</button>
+    </form>
+  </div>
+
+  <div class="row g-4 align-items-center">
+    <div class="col-lg-5">
+      <div class="p-4 rounded-4 mb-3 text-white" style="background: linear-gradient(135deg, #0b1120 0%, #312e81 100%);">
+        <div class="row text-center">
+          <div class="col-6 border-end border-secondary border-opacity-50">
+            <div class="small text-white-50">Overall Percentile</div>
+            <div class="display-6 fw-bold brand-font" style="color: var(--ib-volt);">{{ benchmark.overall_percentile|floatformat:0 }}<span class="fs-5">th</span></div>
+          </div>
+          <div class="col-6">
+            <div class="small text-white-50">Top-Quartile Cosine Match</div>
+            <div class="display-6 fw-bold brand-font text-info">{{ benchmark.similarity_score }}<span class="fs-5">%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <h6 class="fw-bold mb-2">AI Callouts</h6>
+      <ul class="list-group list-group-flush mb-3">
+        {% for item in benchmark.insights %}
+        <li class="list-group-item bg-transparent px-0 small"><i class="bi bi-stars text-primary me-2"></i>{{ item }}</li>
+        {% endfor %}
+      </ul>
+
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr class="text-muted small">
+              <th>Ratio</th>
+              <th class="text-end">Yours</th>
+              <th class="text-end">Sector Median</th>
+              <th class="text-end">Percentile</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for key, m in benchmark.metrics.items %}
+            <tr>
+              <td class="small fw-semibold">{{ m.label }}</td>
+              <td class="text-end mono fw-bold">{% if m.unit == active_business.currency_symbol %}{{ m.unit }}{{ m.value }}{% else %}{{ m.value }}{{ m.unit }}{% endif %}</td>
+              <td class="text-end mono text-muted">{% if m.unit == active_business.currency_symbol %}{{ m.unit }}{{ m.sector_median }}{% else %}{{ m.sector_median }}{{ m.unit }}{% endif %}</td>
+              <td class="text-end"><span class="kpi-pill pill-violet mono">{{ m.percentile|floatformat:0 }}%</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div style="height: 320px;">
+        <canvas id="benchmarkChart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const fc = {{ forecast_series_json|safe }};
+  const bench = {{ bench_chart_json|safe }};
+  const csrfToken = "{{ csrf_token }}";
+
+  // 1. Full Forecast Chart (Revenue + Expense + Confidence Band)
+  if (fc && fc.history_labels) {
+    const labels = [...fc.history_labels, ...fc.forecast_labels];
+    const histPad = new Array(fc.forecast_labels.length).fill(null);
+    const futPad = new Array(fc.history_labels.length).fill(null);
+
+    const revFc = [...futPad.slice(0, -1), fc.history_revenue[fc.history_revenue.length - 1], ...fc.forecast_revenue];
+    const expFc = [...futPad.slice(0, -1), fc.history_expense[fc.history_expense.length - 1], ...fc.forecast_expense];
+
+    new Chart(document.getElementById('mlForecastChart'), {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Actual Revenue',
+            data: [...fc.history_revenue, ...histPad],
+            borderColor: '#0f172a',
+            tension: 0.28
+          },
+          {
+            label: 'Forecast Revenue',
+            data: revFc,
+            borderColor: '#7c3aed',
+            borderDash: [6, 4],
+            tension: 0.28
+          },
+          {
+            label: 'Rev Upper CI',
+            data: [...futPad, ...fc.forecast_revenue_upper],
+            borderColor: 'transparent',
+            backgroundColor: 'rgba(124, 58, 237, 0.14)',
+            fill: '+1',
+            pointRadius: 0
+          },
+          {
+            label: 'Rev Lower CI',
+            data: [...futPad, ...fc.forecast_revenue_lower],
+            borderColor: 'transparent',
+            fill: false,
+            pointRadius: 0
+          },
+          {
+            label: 'Actual Expenses',
+            data: [...fc.history_expense, ...histPad],
+            borderColor: '#f43f5e',
+            tension: 0.28
+          },
+          {
+            label: 'Forecast Expenses',
+            data: expFc,
+            borderColor: '#fb7185',
+            borderDash: [4, 4],
+            tension: 0.28
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  }
+
+  // 2. Benchmark Grouped Bar Chart
+  if (bench && bench.labels.length) {
+    new Chart(document.getElementById('benchmarkChart'), {
+      type: 'bar',
+      data: {
+        labels: bench.labels,
+        datasets: [
+          { label: 'Your Business', data: bench.yours, backgroundColor: '#c8ff00', borderColor: '#65a30d', borderWidth: 1, borderRadius: 8 },
+          { label: 'Sector Median', data: bench.median, backgroundColor: '#64748b', borderRadius: 8 },
+          { label: 'Top Quartile', data: bench.top, backgroundColor: '#7c3aed', borderRadius: 8 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  }
+
+  // 3. Async Anomaly Review Buttons (Vanilla JS fetch)
+  document.querySelectorAll('.js-anom-btn').forEach(btn => {
+    btn.addEventListener('click', async function() {
+      const url = this.dataset.url;
+      const id = this.dataset.id;
+      const status = this.dataset.status;
+
+      const body = new URLSearchParams();
+      body.append('status', status);
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': csrfToken,
+          'X-Requested-With': 'XMLHttpRequest',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: body.toString()
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const badge = document.getElementById(`anom-badge-${id}`);
+        if (badge && data.ok) {
+          badge.textContent = data.status_label;
+          badge.className = 'kpi-pill ' + (
+            data.status === 'VERIFIED' ? 'pill-mint' :
+            data.status === 'INVESTIGATING' ? 'pill-rose' : 'pill-amber'
+          );
+        }
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

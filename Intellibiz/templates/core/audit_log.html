@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Audit Trail — Intellibiz{% endblock %}
+{% block page_heading %}Immutable Audit Trail{% endblock %}
+{% block page_subheading %}Receipts for every sensitive state change, stock override, and role shift{% endblock %}
+
+{% block content %}
+<div class="bento-card">
+  <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0"><i class="bi bi-shield-lock-fill me-2 text-primary"></i>Security Event Log</h5>
+    <form method="get" class="d-flex gap-2">
+      <select name="action" class="form-select form-select-sm rounded-3" onchange="this.form.submit()">
+        <option value="">All Action Types</option>
+        {% for act in action_types %}
+        <option value="{{ act }}" {% if action_filter == act %}selected{% endif %}>{{ act }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr class="text-muted small">
+          <th>Timestamp</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Entity</th>
+          <th>Summary</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="mono small text-nowrap">{{ log.created_at|date:"d M Y, H:i" }}</td>
+          <td class="fw-semibold">{{ log.actor_username }}</td>
+          <td><span class="kpi-pill pill-violet">{{ log.action_type }}</span></td>
+          <td class="mono small">{{ log.target_model }}#{{ log.target_id }}</td>
+          <td class="small">{{ log.summary }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-muted py-4">No audit events recorded yet — squeaky clean.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
